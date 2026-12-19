@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Color Drop 4</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#e3f2fd;color:#222;text-align:center;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+h1{margin:14px 8px 4px;font-size:clamp(1.3rem,5vw,1.8rem)}
+.sub{color:#455a64;font-size:14px;margin:0 8px 10px}
+button{font:inherit;cursor:pointer;touch-action:manipulation}
+.big{border:none;background:#263238;color:#fff;padding:11px 22px;border-radius:999px;font-size:17px;font-weight:700;margin:5px;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+.big.alt{background:#fff;color:#263238;border:2px solid #263238}
+#game{display:none}
+.players{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:6px 8px}
+.pl{background:#fff;border:2px solid var(--pc);border-radius:12px;padding:5px 10px;min-width:78px;font-size:13px;font-weight:700;color:#333;box-shadow:0 2px 4px rgba(0,0,0,.12);transition:.15s}
+.pl i{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--pc);vertical-align:-2px;margin-right:4px}
+.pl b{display:block;font-size:20px}
+.pl.on{background:var(--pc);color:#fff;transform:scale(1.08)}
+.pl.on i{background:#fff}
+#turn{margin:8px;font-weight:700;font-size:17px;min-height:24px}
+#bar{width:min(90vw,420px);height:8px;background:#cfd8dc;border-radius:9px;margin:4px auto;overflow:hidden}
+#bar i{display:block;height:100%;width:100%;background:var(--pc);transition:width .1s linear}
+.board{display:flex;justify-content:center;gap:var(--g);width:fit-content;max-width:98vw;margin:10px auto;padding:var(--g);background:#faf6ec;border-radius:18px;box-shadow:0 5px 16px rgba(0,0,0,.25),inset 0 0 0 3px #e6dfcf}
+.col{display:flex;flex-direction:column;gap:var(--g);background:transparent;border:none;padding:0;border-radius:calc(var(--w)*.3)}
+.col .hold{width:var(--w);height:var(--w);display:flex;align-items:center;justify-content:center}
+.ghost{width:86%;aspect-ratio:1;border-radius:50%;background:var(--gc);opacity:0}
+@media (hover:hover){.col:hover{background:rgba(0,0,0,.05)}.col:hover .ghost{opacity:.5}}
+.cell{width:var(--w);height:var(--w);border-radius:50%;background:#ece5d4;box-shadow:inset 0 3px 6px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;position:relative}
+.disc{width:86%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.55),rgba(255,255,255,0) 42%),var(--c);box-shadow:inset 0 0 0 calc(var(--w)*.07) rgba(255,255,255,.22),0 3px 4px rgba(0,0,0,.35)}
+.disc.drop{animation:fall .38s cubic-bezier(.55,0,1,.6)}
+@keyframes fall{from{transform:translateY(var(--d))}}
+.disc.win{animation:pulse .7s infinite alternate;outline:4px solid #212121;outline-offset:1px}
+@keyframes pulse{to{transform:scale(1.14)}}
+.col.no{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+#end{display:none;margin:8px auto}
+#end h2{margin:4px 0}
+#toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-90px);background:#c62828;color:#fff;padding:10px 18px;border-radius:12px;font-weight:700;z-index:9;transition:.25s}
+#toast.show{transform:translate(-50%,0)}
+.p0{--pc:#e53935}.p1{--pc:#f9a825}.p2{--pc:#1e63d6}.p3{--pc:#2eaf3a}
+</style>
+</head>
+<body>
+<h1>🔴🟡🔵🟢 Color Drop 4</h1>
+
+<div id="setup">
+  <p class="sub">The box starts empty. Take turns: <b>click a column to drop your disc</b>.<br>First to line up <b>4 discs of your color</b> (across, up-down or diagonal) wins!<br>Slow? You have 15 seconds per turn.</p>
+  <div class="sub">More players = more lines (columns)!</div>
+  <button class="big" onclick="start(2)">2 Players<br><small>7 lines × 6 rows</small></button>
+  <button class="big" onclick="start(3)">3 Players<br><small>9 lines × 7 rows</small></button>
+  <button class="big" onclick="start(4)">4 Players<br><small>11 lines × 8 rows</small></button>
+</div>
+
+<div id="game">
+  <div class="players" id="players"></div>
+  <div id="turn"></div>
+  <div id="bar"><i></i></div>
+  <div class="board" id="board"></div>
+  <div id="end"><h2 id="eT"></h2><button class="big" onclick="newRound()">▶ Play Again</button><button class="big alt" onclick="menu()">👥 Players</button></div>
+  <div id="btns"><button class="big alt" onclick="newRound()">↻ Restart</button><button class="big alt" onclick="menu()">👥 Players</button></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const PAL=["#e53935","#f9a825","#1e63d6","#2eaf3a"],NAME=["Red","Yellow","Blue","Green"],CFG={2:[7,6],3:[9,7],4:[11,8]},TURN=15;
+let np=2,C=7,R=6,g=[],cur=0,over=false,busy=false,wins=[0,0,0,0],round=0,tm=null,t0=0,last=null,winCells=[];
+const $=id=>document.getElementById(id);
+
+function start(n){if(n!==np)wins=[0,0,0,0];np=n;[C,R]=CFG[n];round=0;wins=[0,0,0,0];
+  $("setup").style.display="none";$("game").style.display="block";newRound()}
+function menu(){clearInterval(tm);$("game").style.display="none";$("setup").style.display="block"}
+function newRound(){
+  g=Array.from({length:R},()=>Array(C).fill(-1));cur=round%np;round++;over=false;busy=false;last=null;winCells=[];
+  $("end").style.display="none";$("btns").style.display="block";
+  render();startTurn();
+}
+function startTurn(){
+  clearInterval(tm);if(over)return;t0=performance.now();
+  $("turn").className="p"+cur;$("turn").style.color=PAL[cur];$("turn").textContent=`${NAME[cur]}'s turn — click a column`;
+  $("bar").className="p"+cur;
+  tm=setInterval(()=>{
+    const left=TURN-(performance.now()-t0)/1000;$("bar").firstElementChild.style.width=Math.max(0,left/TURN*100)+"%";
+    if(left<=0){toast(`⏰ ${NAME[cur]} ran out of time — turn skipped`);cur=(cur+1)%np;startTurn();renderPlayers()}
+  },100);
+  renderPlayers();
+}
+function renderPlayers(){
+  $("players").innerHTML=PAL.slice(0,np).map((c,i)=>`<div class="pl p${i}${i===cur&&!over?" on":""}"><i></i>${NAME[i]}<b>${wins[i]}</b></div>`).join("");
+}
+function render(){
+  const w=Math.max(26,Math.min(62,Math.floor((innerWidth*.94-(C+3)*4)/C)));
+  const b=$("board");b.style.setProperty("--w",w+"px");b.style.setProperty("--g","4px");b.innerHTML="";
+  for(let c=0;c<C;c++){
+    const col=document.createElement("button");col.className="col";col.setAttribute("aria-label","Drop in column "+(c+1));
+    const h=document.createElement("div");h.className="hold";const gh=document.createElement("div");gh.className="ghost";gh.style.setProperty("--gc",PAL[cur]);h.appendChild(gh);col.appendChild(h);
+    for(let r=0;r<R;r++){
+      const cell=document.createElement("div");cell.className="cell";
+      if(g[r][c]>=0){
+        const d=document.createElement("div");d.className="disc";d.style.setProperty("--c",PAL[g[r][c]]);
+        if(last&&last[0]===r&&last[1]===c){d.classList.add("drop");d.style.setProperty("--d",-((r+1.4)*(w+4))+"px")}
+        if(winCells.some(x=>x[0]===r&&x[1]===c))d.classList.add("win");
+        cell.appendChild(d);
+      }
+      col.appendChild(cell);
+    }
+    col.onclick=()=>drop(c,col);b.appendChild(col);
+  }
+}
+addEventListener("resize",render);
+
+function line(r,c,p){
+  for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){
+    const cells=[[r,c]];
+    for(const s of [1,-1]){let rr=r+dr*s,cc=c+dc*s;
+      while(rr>=0&&rr<R&&cc>=0&&cc<C&&g[rr][cc]===p){cells.push([rr,cc]);rr+=dr*s;cc+=dc*s}}
+    if(cells.length>=4)return cells;
+  }
+  return null;
+}
+function drop(c,el){
+  if(over||busy)return;
+  let r=-1;for(let i=R-1;i>=0;i--)if(g[i][c]===-1){r=i;break}
+  if(r<0){el.classList.add("no");setTimeout(()=>el.classList.remove("no"),300);return}
+  g[r][c]=cur;last=[r,c];busy=true;setTimeout(()=>busy=false,380);
+  const w=line(r,c,cur);
+  if(w){winCells=w;over=true;wins[cur]++;clearInterval(tm);render();renderPlayers();
+    $("eT").textContent=`🏆 ${NAME[cur]} wins!`;$("eT").style.color=PAL[cur];$("end").style.display="block";$("btns").style.display="none";
+    $("turn").textContent="";return}
+  if(g[0].every(x=>x>=0)){over=true;clearInterval(tm);render();renderPlayers();
+    $("eT").textContent="🤝 Board full — it's a draw!";$("eT").style.color="#263238";$("end").style.display="block";$("btns").style.display="none";$("turn").textContent="";return}
+  cur=(cur+1)%np;render();startTurn();
+}
+let tt;function toast(m){const t=$("toast");t.textContent=m;t.className="show";clearTimeout(tt);tt=setTimeout(()=>t.className="",1600)}
+</script>
+</body>
+</html>
